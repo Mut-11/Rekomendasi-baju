@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Rekomendasi Baju — Berbasis Matriks</title>
+  <script>
+    // Terapkan tema tersimpan sebelum halaman dirender agar tidak berkedip
+    (function () {
+      try {
+        const saved = localStorage.getItem("rekomendasi_baju_theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="container">
+      <div class="topbar">
+        <div class="hero-badge">HTML + CSS + JavaScript Murni</div>
+        <button id="themeToggleBtn" class="theme-toggle" type="button" aria-label="Ganti mode terang atau gelap" aria-pressed="false">
+          <span class="theme-icon" id="themeIcon" aria-hidden="true"></span>
+          <span id="themeLabel">Mode Gelap</span>
+        </button>
+      </div>
+      <h1>Sistem Rekomendasi Baju Berbasis Matriks</h1>
+      <p class="hero-subtitle">
+        Aplikasi proyek akhir mata kuliah Aljabar Matriks. Mesin inti mengolah <strong>matriks rating 5&times;6</strong>
+        menggunakan <strong><em>Cosine Similarity</em></strong> pada irisan item, <strong>transformasi linear</strong>
+        profil gaya, dan <strong>SPL bobot (Gauss-Jordan)</strong>, disertai modul eksplorasi 7 materi serta katalog 16 baju pendamping.
+      </p>
+      <div class="hero-stats" id="heroStats"></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" role="tablist" aria-label="Menu Utama">
+      <button class="tab-btn active" data-tab="tab-aljabar" role="tab" aria-selected="true">Rating &amp; Aljabar</button>
+      <button class="tab-btn" data-tab="tab-recommend" role="tab" aria-selected="false">Rekomendasi</button>
+      <button class="tab-btn" data-tab="tab-matrix" role="tab" aria-selected="false">Matriks Fitur</button>
+      <button class="tab-btn" data-tab="tab-heatmap" role="tab" aria-selected="false">Heatmap Kemiripan</button>
+      <button class="tab-btn" data-tab="tab-add" role="tab" aria-selected="false">Tambah Baju</button>
+    </nav>
+
+    <!-- TAB UTAMA: RATING & ALJABAR (PROYEK 1) -->
+    <section id="tab-aljabar" class="tab-panel active" role="tabpanel"><div id="alj"></div></section>
+
+    <!-- TAB PENDAMPING 1: REKOMENDASI FITUR -->
+    <section id="tab-recommend" class="tab-panel" role="tabpanel">
+      <div class="mode-switch">
+        <button class="mode-btn active" data-mode="item" type="button">Berdasarkan Baju Favorit</button>
+        <button class="mode-btn" data-mode="profile" type="button">Berdasarkan Gaya &amp; Acara</button>
+      </div>
+
+      <div id="modeItemPanel" class="card control-card">
+        <div class="control-row">
+          <div class="field grow">
+            <label for="outfitSelect">Pilih baju acuan (vektor target <strong>A</strong>)</label>
+            <select id="outfitSelect"></select>
+          </div>
+          <div class="field">
+            <label for="categoryFilter">Filter kategori</label>
+            <select id="categoryFilter">
+              <option value="ALL">Semua Kategori</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="topKSelect">Jumlah hasil</label>
+            <select id="topKSelect">
+              <option value="4">Top 4</option>
+              <option value="6" selected>Top 6</option>
+              <option value="8">Top 8</option>
+              <option value="12">Top 12</option>
+            </select>
+          </div>
+        </div>
+        <div id="selectedOutfitSummary" class="selected-summary"></div>
+      </div>
+
+      <div id="modeProfilePanel" class="card control-card hidden">
+        <div class="profile-header">
+          <div>
+            <h2>Atur Kebutuhan &amp; Gaya (Vektor Pengguna <strong>u</strong>)</h2>
+            <p class="muted">Pilih preset acara di bawah atau geser nilai 0–5 agar sistem mencarikan baju yang paling cocok dengan gayamu.</p>
+          </div>
+          <button id="resetSlidersBtn" class="btn secondary" type="button">Reset Bobot</button>
+        </div>
+
+        <div class="preset-bar" aria-label="Preset Acara">
+          <span class="preset-label">Preset cepat:</span>
+          <button class="preset-btn" type="button" data-preset="ngampus">Ngampus</button>
+          <button class="preset-btn" type="button" data-preset="kerja">Kerja / Meeting</button>
+          <button class="preset-btn" type="button" data-preset="kondangan">Kondangan</button>
+          <button class="preset-btn" type="button" data-preset="nongkrong">Nongkrong Malam</button>
+          <button class="preset-btn" type="button" data-preset="olahraga">Olahraga</button>
+          <button class="preset-btn" type="button" data-preset="pantai">Liburan / Panas</button>
+        </div>
+
+        <div id="featureSliders" class="slider-grid"></div>
+        <div class="profile-vector-bar">
+          <span class="muted">Vektor Pengguna <code>u</code>:</span>
+          <code id="userVectorPreview" class="vector-code"></code>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <h2 id="resultsTitle">Baju Paling Cocok</h2>
+        <span class="formula-pill">cos(&theta;) = (A &middot; B) / (&Vert;A&Vert; &times; &Vert;B&Vert;)</span>
+      </div>
+
+      <div id="recommendationsGrid" class="outfit-grid"></div>
+
+      <div id="mathInspector" class="card math-card hidden">
+        <div class="math-header">
+          <h3>Detail Perhitungan Vektor</h3>
+          <button id="closeMathBtn" class="btn ghost small" type="button">Tutup</button>
+        </div>
+        <div id="mathDetails"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MATRIKS FITUR -->
+    <section id="tab-matrix" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <h2>Matriks Fitur Baju (<em>M</em>)</h2>
+            <p class="muted">Setiap baris adalah vektor baju dan setiap kolom adalah ciri gaya atau cuaca (0 = tidak, 1 = ya). Klik baris untuk melihat norma vektor <code>&Vert;v&Vert;</code>.</p>
+          </div>
+          <div class="matrix-actions">
+            <input type="search" id="matrixSearch" placeholder="Cari baju, bahan, atau acara..." />
+            <select id="matrixFeatureFilter">
+              <option value="ALL">Semua Fitur</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="featureMatrixTable" class="data-table"></table>
+        </div>
+        <div id="rowHighlightInfo" class="row-info muted">Klik salah satu baris baju di tabel untuk melihat ringkasan vektornya.</div>
+      </div>
+    </section>
+
+    <!-- TAB 3: HEATMAP KEMIRIPAN -->
+    <section id="tab-heatmap" class="tab-panel" role="tabpanel">
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <h2>Matriks Kemiripan Antar Baju (<em>Cosine Similarity</em>)</h2>
+            <p class="muted">Arahkan kursor atau klik sel untuk melihat nilai kemiripan antara dua baju (skala 0.00 sampai 1.00). Warna ikut menyesuaikan mode terang/gelap.</p>
+          </div>
+          <div class="legend">
+            <span>0.00</span>
+            <span class="legend-bar" id="heatmapLegendBar"></span>
+            <span>1.00</span>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="heatmapTable" class="heatmap-table"></table>
+        </div>
+        <div id="heatmapDetail" class="row-info">Arahkan kursor ke salah satu sel matriks untuk melihat pasangan baju dan perhitungannya.</div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TAMBAH BAJU -->
+    <section id="tab-add" class="tab-panel" role="tabpanel">
+      <div class="card form-card">
+        <h2>Tambah Koleksi Baju Baru</h2>
+        <p class="muted">Baju yang kamu tambahkan langsung masuk sebagai baris baru di matriks dan tersimpan otomatis di <code>localStorage</code> browser.</p>
+        <form id="addOutfitForm">
+          <div class="form-grid">
+            <div class="field">
+              <label for="newName">Nama Baju / Outfit *</label>
+              <input id="newName" type="text" required placeholder="Contoh: Cardigan Rajut Beige" />
+            </div>
+            <div class="field">
+              <label for="newCategory">Kategori *</label>
+              <select id="newCategory">
+                <option value="Atasan">Atasan</option>
+                <option value="Outerwear">Outerwear</option>
+                <option value="Setelan">Setelan</option>
+                <option value="Dress & Tunik">Dress &amp; Tunik</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="newIconType">Model Ilustrasi</label>
+              <select id="newIconType">
+                <option value="shirt">Kemeja / Tunik</option>
+                <option value="tshirt">Kaos / Polo</option>
+                <option value="jacket">Jaket / Outerwear</option>
+                <option value="hoodie">Hoodie / Sweater</option>
+                <option value="dress">Dress / Gamis</option>
+                <option value="blazer">Blazer / Setelan</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="newPrice">Kisaran Harga (Rp) *</label>
+              <input id="newPrice" type="number" min="10000" step="5000" required value="185000" />
+            </div>
+            <div class="field">
+              <label for="newMaterial">Bahan Utama</label>
+              <input id="newMaterial" type="text" placeholder="Contoh: Katun Combed / Linen" />
+            </div>
+            <div class="field">
+              <label for="newColorName">Nama Warna</label>
+              <input id="newColorName" type="text" placeholder="Contoh: Beige Lembut" />
+            </div>
+            <div class="field">
+              <label for="newColorHex">Warna Ilustrasi</label>
+              <div class="color-picker-wrap">
+                <input id="newColorHex" type="color" value="#c8a98a" />
+                <code id="colorHexLabel">#c8a98a</code>
+              </div>
+            </div>
+            <div class="field">
+              <label for="newOccasion">Cocok untuk Acara</label>
+              <input id="newOccasion" type="text" placeholder="Contoh: Ngampus, Kafe" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="newDesc">Deskripsi Singkat</label>
+            <textarea id="newDesc" rows="2" placeholder="Ceritakan potongan, nuansa, atau tips padu padan..."></textarea>
+          </div>
+
+          <div class="field">
+            <label>Pilih Minimal 1 Ciri / Fitur (dimensi bernilai 1) *</label>
+            <div id="newFeatureCheckboxes" class="checkbox-grid"></div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn primary">Simpan ke Katalog &amp; Matriks</button>
+            <button type="button" id="resetDataBtn" class="btn secondary">Kembalikan 16 Baju Bawaan</button>
+          </div>
+          <p id="formMessage" class="form-message" role="status"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>Proyek Akhir Aljabar Matriks (Proyek 1) &bull; HTML, CSS, dan JavaScript murni tanpa pustaka matriks eksternal.</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+  <script src="aljabar.js"></script>
+</body>
+</html>

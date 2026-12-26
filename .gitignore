@@ -1,0 +1,12 @@
+# File lokal & rahasia
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+hasil/
+bahan-video/
+*.docx
+*.pdf
+*.mp4
+*.webm
